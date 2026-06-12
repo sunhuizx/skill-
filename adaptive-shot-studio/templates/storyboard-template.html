@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Adaptive Shot Studio · Storyboard</title>
+<!--
+  故事板确定性渲染模板（adaptive-shot-studio · 模式②）
+  用法：
+  1) 把 AI 生成的黑白线稿放进 panels/ 并在下方 STORYBOARD.panels[].image 填路径（留空则显示占位框）。
+  2) 编辑 STORYBOARD 数据（帧号/镜头标签/动作/箭头/角色占位/取景框）。
+  3) 浏览器直接打开本文件即成板；Ctrl/Cmd+P 可导出 PDF。
+  约定：所有坐标归一化 0–1（相对每格）。红框=摄像机取景；蓝箭头=运动/运镜/攻击/受力/身体。
+-->
+<style>
+  :root{
+    --bg:#0e0f12; --panel:#f6f4ee; --ink:#16181d; --muted:#9aa0aa;
+    --line:#2a2d34; --red:#e5484d; --blue:#3b82f6; --accent:#d8dadf;
+    --mono:'SF Mono',ui-monospace,'JetBrains Mono','Roboto Mono',Menlo,Consolas,monospace;
+    --sans:-apple-system,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--accent);font-family:var(--sans);
+       -webkit-font-smoothing:antialiased;padding:36px 40px 64px}
+  header{max-width:1280px;margin:0 auto 28px;border-bottom:1px solid var(--line);padding-bottom:18px}
+  .title{font-size:22px;font-weight:600;letter-spacing:.5px;color:#fff;margin:0}
+  .meta{font-family:var(--mono);font-size:12px;color:var(--muted);margin-top:6px;letter-spacing:.4px}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:16px}
+  .legend .chip{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--muted);
+                font-family:var(--mono);letter-spacing:.3px}
+  .legend svg{display:block}
+  .toolbar{max-width:1280px;margin:0 auto 22px;display:flex;gap:18px;align-items:center;
+           font-family:var(--mono);font-size:12px;color:var(--muted)}
+  .toolbar label{display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none}
+  .grid{max-width:1280px;margin:0 auto;display:grid;gap:30px 26px}
+  .cell{display:flex;flex-direction:column}
+  .cap-top{display:flex;align-items:baseline;gap:10px;margin:0 0 8px 2px}
+  .num{font-family:var(--mono);font-size:13px;font-weight:600;color:#fff;
+       background:#000;border:1px solid var(--line);border-radius:4px;padding:2px 8px;letter-spacing:1px}
+  .shot{font-family:var(--mono);font-size:12px;color:var(--muted);letter-spacing:.5px;text-transform:uppercase}
+  .frame{position:relative;width:100%;background:var(--panel);border-radius:3px;overflow:hidden;
+         box-shadow:0 2px 0 rgba(0,0,0,.5),0 10px 30px -12px rgba(0,0,0,.7)}
+  .frame img{display:block;width:100%;height:100%;object-fit:cover;filter:grayscale(1) contrast(1.04)}
+  .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+      color:#b9b3a6;font-family:var(--mono);font-size:12px;letter-spacing:1px;
+      background:repeating-linear-gradient(45deg,#efece4 0 12px,#f6f4ee 12px 24px)}
+  .ovl{position:absolute;inset:0;pointer-events:none}
+  .cap-bot{margin:10px 2px 0}
+  .cap-bot .lbl{font-family:var(--mono);font-size:11.5px;color:#cfd2d8;letter-spacing:.4px}
+  .cap-bot .act{font-size:12.5px;color:var(--muted);margin-top:3px;line-height:1.45}
+  .charlabel{font-family:var(--mono);font-size:9px;fill:#0b2545}
+  .arrowlabel{font-family:var(--mono);font-size:8.5px;fill:#1d4ed8}
+  .charid{font-family:var(--mono);font-size:11px;font-weight:700;fill:#1d4ed8}
+  body.clean .ovl{display:none}
+  @media print{
+    body{background:#fff;color:#000;padding:0}
+    .toolbar{display:none}.frame{box-shadow:none;border:1px solid #ccc}
+    .num{background:#000;color:#fff}.title,.cap-bot .lbl{color:#000}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1 class="title" id="ttl">Storyboard</h1>
+  <div class="meta" id="meta"></div>
+  <div class="legend">
+    <span class="chip"><svg width="24" height="14"><rect x="1" y="1" width="22" height="12" fill="none" stroke="#e5484d" stroke-width="1.5"/></svg>取景框</span>
+    <span class="chip"><svg width="26" height="10"><line x1="1" y1="5" x2="20" y2="5" stroke="#3b82f6" stroke-width="1.6"/><polygon points="20,2 26,5 20,8" fill="#3b82f6"/></svg>运动/身体</span>
+    <span class="chip"><svg width="26" height="10"><line x1="1" y1="5" x2="20" y2="5" stroke="#3b82f6" stroke-width="1.6" stroke-dasharray="4 2"/><polygon points="20,2 26,5 20,8" fill="#3b82f6"/></svg>运镜</span>
+    <span class="chip"><svg width="26" height="12"><line x1="1" y1="6" x2="18" y2="6" stroke="#3b82f6" stroke-width="3"/><polygon points="18,1 26,6 18,11" fill="#3b82f6"/></svg>攻击方向</span>
+    <span class="chip"><svg width="26" height="10"><line x1="1" y1="5" x2="20" y2="5" stroke="#3b82f6" stroke-width="2.2" stroke-dasharray="1 2.5"/><polygon points="20,2 26,5 20,8" fill="#3b82f6"/></svg>力量线</span>
+    <span class="chip"><svg width="18" height="14"><circle cx="9" cy="7" r="6" fill="rgba(59,130,246,.14)" stroke="#3b82f6" stroke-width="1.3"/></svg>角色占位</span>
+  </div>
+</header>
+
+<div class="toolbar">
+  <label><input type="checkbox" id="tgl" checked /> 显示标注（取景/箭头/角色）</label>
+  <span>· 打印或导出 PDF：Ctrl / Cmd + P</span>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<script>
+/* ===================== 故事板数据（替换这里即可） ===================== */
+const STORYBOARD = {
+  project: "示例 · 巷口遭遇战（6 镜）",
+  style: "black and white hand-drawn storyboard",
+  aspect: "16:9",
+  columns: 3,
+  panels: [
+    { n:1, shot:"WS · 平视", action:"主角走进空巷，停步察觉异样。",
+      frame:[0.05,0.05,0.90,0.90],
+      arrows:[ {type:"camera", from:[0.5,0.95], to:[0.5,0.62], label:"推镜"},
+               {type:"motion", from:[0.15,0.68], to:[0.44,0.66], label:"走向"} ],
+      characters:[ {id:"A", pos:[0.46,0.62], note:"主角·中景左"} ] },
+    { n:2, shot:"MS · 过肩", action:"反派自阴影现身，两人对峙。",
+      frame:[0.06,0.06,0.88,0.88],
+      arrows:[ {type:"body", from:[0.78,0.5], to:[0.6,0.5], label:"逼近"} ],
+      characters:[ {id:"A", pos:[0.3,0.6], note:"主角·前景"},
+                   {id:"B", pos:[0.7,0.5], note:"反派·后景"} ] },
+    { n:3, shot:"CU · 仰拍", action:"反派起势，重心下沉蓄力。",
+      frame:[0.08,0.06,0.84,0.9],
+      arrows:[ {type:"force", from:[0.5,0.8], to:[0.5,0.45], label:"蓄力"} ],
+      characters:[ {id:"B", pos:[0.52,0.5], note:"反派·特写"} ] },
+    { n:4, shot:"MS · 荷兰角", action:"反派挥拳直击，主角侧闪。",
+      frame:[0.05,0.05,0.9,0.9],
+      arrows:[ {type:"attack", from:[0.62,0.42], to:[0.34,0.5], label:"出拳"},
+               {type:"motion", from:[0.34,0.55], to:[0.22,0.62], label:"侧闪"} ],
+      characters:[ {id:"A", pos:[0.28,0.6], note:"主角·左"},
+                   {id:"B", pos:[0.66,0.45], note:"反派·右"} ] },
+    { n:5, shot:"ECU · 平视", action:"拳风擦过面颊，汗珠飞溅。",
+      frame:[0.1,0.08,0.8,0.86],
+      arrows:[ {type:"force", from:[0.7,0.4], to:[0.4,0.5], label:"冲击"} ],
+      characters:[ {id:"A", pos:[0.45,0.55], note:"主角·面部"} ] },
+    { n:6, shot:"WS · 俯拍", action:"主角反制得手，反派失衡后退。",
+      frame:[0.05,0.05,0.9,0.9],
+      arrows:[ {type:"attack", from:[0.4,0.55], to:[0.66,0.5], label:"反击"},
+               {type:"camera", from:[0.5,0.2], to:[0.5,0.4], label:"下摇"} ],
+      characters:[ {id:"A", pos:[0.4,0.6], note:"主角"},
+                   {id:"B", pos:[0.7,0.55], note:"反派·退"} ] },
+  ]
+};
+/* =================================================================== */
+
+const ARROW = {
+  motion:{ w:1.6, dash:null,    head:"m" },
+  body:  { w:1.4, dash:null,    head:"m" },
+  camera:{ w:1.6, dash:"4 2",   head:"m" },
+  force: { w:2.2, dash:"1 2.5", head:"m" },
+  attack:{ w:3.0, dash:null,    head:"a" },
+};
+
+function buildPanel(p){
+  const cell=document.createElement("div"); cell.className="cell";
+  const num=String(p.n).padStart(2,"0");
+
+  const top=document.createElement("div"); top.className="cap-top";
+  top.innerHTML=`<span class="num">${num}</span><span class="shot">${p.shot||""}</span>`;
+  cell.appendChild(top);
+
+  const frame=document.createElement("div"); frame.className="frame";
+  frame.style.aspectRatio=(STORYBOARD.aspect||"16:9").replace(":"," / ");
+  if(p.image){ const im=new Image(); im.src=p.image; im.alt="panel "+num; frame.appendChild(im); }
+  else { const ph=document.createElement("div"); ph.className="ph"; ph.textContent="PANEL "+num+" · 线稿占位"; frame.appendChild(ph); }
+  const ovl=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  ovl.setAttribute("class","ovl"); ovl.dataset.idx=p.n;
+  frame.appendChild(ovl);
+  cell.appendChild(frame);
+
+  const bot=document.createElement("div"); bot.className="cap-bot";
+  bot.innerHTML=`<div class="lbl">${num} · ${p.shot||""}</div><div class="act">${p.action||""}</div>`;
+  cell.appendChild(bot);
+
+  cell._data=p; cell._svg=ovl; cell._frame=frame;
+  return cell;
+}
+
+function drawOverlay(p, svg, frameEl){
+  const W=frameEl.clientWidth, H=frameEl.clientHeight;
+  if(!W||!H) return;
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
+  svg.setAttribute("preserveAspectRatio","none");
+  const X=n=>n*W, Y=n=>n*H;
+
+  const heads=`
+    <marker id="hm${p.n}" markerWidth="7" markerHeight="7" refX="5.5" refY="3" orient="auto" markerUnits="userSpaceOnUse">
+      <polygon points="0,0 7,3 0,6" fill="#3b82f6"/></marker>
+    <marker id="ha${p.n}" markerWidth="10" markerHeight="10" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+      <polygon points="0,0 10,4 0,8" fill="#3b82f6"/></marker>`;
+  let s=`<defs>${heads}</defs>`;
+
+  // 红色取景框
+  const f=p.frame||[0.05,0.05,0.9,0.9];
+  s+=`<rect x="${X(f[0])}" y="${Y(f[1])}" width="${X(f[2])}" height="${Y(f[3])}"
+        fill="none" stroke="#e5484d" stroke-width="2"/>`;
+  // 取景框四角标
+  const cx=X(f[0]),cy=Y(f[1]),cw=X(f[2]),ch=Y(f[3]),t=8;
+  [[cx,cy,1,1],[cx+cw,cy,-1,1],[cx,cy+ch,1,-1],[cx+cw,cy+ch,-1,-1]].forEach(([ax,ay,sx,sy])=>{
+    s+=`<path d="M${ax} ${ay+sy*t} L${ax} ${ay} L${ax+sx*t} ${ay}" stroke="#e5484d" stroke-width="2" fill="none"/>`;
+  });
+
+  // 蓝色箭头
+  (p.arrows||[]).forEach(a=>{
+    const A=ARROW[a.type]||ARROW.motion;
+    const x1=X(a.from[0]),y1=Y(a.from[1]),x2=X(a.to[0]),y2=Y(a.to[1]);
+    const head=A.head==="a"?`ha${p.n}`:`hm${p.n}`;
+    s+=`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#3b82f6"
+         stroke-width="${A.w}" ${A.dash?`stroke-dasharray="${A.dash}"`:""}
+         marker-end="url(#${head})" stroke-linecap="round"/>`;
+    if(a.label){
+      const mx=(x1+x2)/2, my=(y1+y2)/2-4;
+      s+=`<text x="${mx}" y="${my}" class="arrowlabel" text-anchor="middle"
+            paint-order="stroke" stroke="#f6f4ee" stroke-width="2.5">${a.label}</text>`;
+    }
+  });
+
+  // 角色占位（位置 + 文字）
+  (p.characters||[]).forEach(c=>{
+    const x=X(c.pos[0]),y=Y(c.pos[1]);
+    s+=`<circle cx="${x}" cy="${y}" r="11" fill="rgba(59,130,246,.14)" stroke="#3b82f6" stroke-width="1.3"/>
+        <text x="${x}" y="${y+3.5}" text-anchor="middle" class="charid">${c.id||""}</text>`;
+    if(c.note){
+      s+=`<text x="${x+15}" y="${y+3}" class="charlabel"
+            paint-order="stroke" stroke="#f6f4ee" stroke-width="2.5">${c.note}</text>`;
+    }
+  });
+
+  svg.innerHTML=s;
+}
+
+function render(){
+  document.getElementById("ttl").textContent=STORYBOARD.project||"Storyboard";
+  document.getElementById("meta").textContent=
+    `风格 ${STORYBOARD.style} · 画幅 ${STORYBOARD.aspect} · ${STORYBOARD.panels.length} 镜 · ${STORYBOARD.columns} 列`;
+  const grid=document.getElementById("grid");
+  grid.style.gridTemplateColumns=`repeat(${STORYBOARD.columns||3},1fr)`;
+  grid.innerHTML="";
+  const cells=STORYBOARD.panels.map(p=>{ const el=buildPanel(p); grid.appendChild(el); return el; });
+  const paint=()=>cells.forEach(el=>drawOverlay(el._data, el._svg, el._frame));
+  requestAnimationFrame(paint);
+  if(window.ResizeObserver){ const ro=new ResizeObserver(()=>paint()); ro.observe(grid); }
+  else window.addEventListener("resize",paint);
+}
+document.getElementById("tgl").addEventListener("change",e=>{
+  document.body.classList.toggle("clean",!e.target.checked);
+});
+render();
+</script>
+</body>
+</html>
